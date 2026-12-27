@@ -19,10 +19,10 @@ def load(name, default):
     except FileNotFoundError:
         return default
 
-def add(table, key, win):
+def add(table, key, win, w):
     row = table.setdefault(key, [0, 0])  # [игры, победы]
-    row[0] += 1
-    row[1] += int(win)
+    row[0] += w
+    row[1] += w * int(win)
 
 data = load("data.json", {})
 seen = load("seen.json", [])
@@ -30,7 +30,12 @@ if time.time() - data.get("since", 0) > MAX_AGE:
     data, seen = {"since": int(time.time()), "maps": {}, "syn": {}, "ctr": {}}, []
 known = set(seen)
 
-queue = [p["tag"] for p in get("/rankings/global/players?limit=200")["items"]]
+# pros.txt: теги киберспортсменов, по одному на строку (необязательно)
+pros = []
+if os.path.exists("pros.txt"):
+    with open("pros.txt", encoding="utf-8") as f:
+        pros = ["#" + x.split()[0].lstrip("#").upper() for x in f if x.strip()]
+queue = list(dict.fromkeys(pros + [p["tag"] for p in get("/rankings/global/players?limit=200")["items"]]))
 queued, done, new = set(queue), 0, 0
 
 while queue and done < LIMIT:
@@ -61,6 +66,7 @@ while queue and done < LIMIT:
         known.add(uid)
         seen.append(uid)
         new += 1
+        w = 3 if set(tags) & set(pros) else 1  # бои киберспортсменов весят больше
         winner = mine if b["result"] == "victory" else 1 - mine
         names = [[p["brawler"]["name"] for p in t] for t in teams]
         mp = data["maps"].setdefault(m, {"games": 0, "b": {}})
@@ -68,11 +74,11 @@ while queue and done < LIMIT:
         for i in (0, 1):
             won = i == winner
             for n in names[i]:
-                add(mp["b"], n, won)
+                add(mp["b"], n, won, w)
                 for enemy in names[1 - i]:
-                    add(data["ctr"], n + ">" + enemy, won)
+                    add(data["ctr"], n + ">" + enemy, won, w)
             for x, y in combinations(sorted(names[i]), 2):
-                add(data["syn"], x + "|" + y, won)
+                add(data["syn"], x + "|" + y, won, w)
     time.sleep(0.05)
 
 for name, obj in (("data.json", data), ("seen.json", seen[-150000:])):
