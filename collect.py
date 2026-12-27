@@ -30,6 +30,14 @@ if time.time() - data.get("since", 0) > MAX_AGE:
     data, seen = {"since": int(time.time()), "maps": {}, "syn": {}, "ctr": {}}, []
 known = set(seen)
 
+# старые бои постепенно теряют вес, чтобы мета оставалась свежей
+tables = [data["syn"], data["ctr"]] + [m["b"] for m in data["maps"].values()]
+for table in tables:
+    for row in table.values():
+        row[0], row[1] = round(row[0] * 0.99, 2), round(row[1] * 0.99, 2)
+for m in data["maps"].values():
+    m["games"] = round(m["games"] * 0.99, 2)
+
 # pros.txt: теги киберспортсменов, по одному на строку (необязательно)
 pros = []
 if os.path.exists("pros.txt"):
